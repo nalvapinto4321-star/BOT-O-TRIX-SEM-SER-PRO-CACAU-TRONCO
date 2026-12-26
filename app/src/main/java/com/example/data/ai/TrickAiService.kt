@@ -201,7 +201,12 @@ class TrickAiService {
             throw IllegalStateException("A IA retornou uma resposta vazia. Tente novamente.")
         }
 
-        val json = JSONObject(jsonText)
+        val json = try {
+            JSONObject(jsonText)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to parse AI JSON response (${jsonText.length} chars)", e)
+            throw IllegalStateException("Resposta incompleta da IA. Tente gerar novamente.")
+        }
         val tipsArray = json.optJSONArray("tips")
         val tipsList = buildList {
             if (tipsArray != null) {

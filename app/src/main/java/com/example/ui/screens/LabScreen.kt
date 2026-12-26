@@ -245,24 +245,27 @@ private fun TouchSamplingRadarCard() {
                             var sampleEvents = 0
                             val startMs = down.uptimeMillis
 
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
-                                if (change == null) break
-                                change.consume()
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                                    if (change == null) break
+                                    change.consume()
 
-                                sampleEvents += change.historical.size + 1
-                                val elapsedSec = ((change.uptimeMillis - startMs).coerceAtLeast(16L)) / 1000f
-                                val currentRate = (sampleEvents / elapsedSec).roundToInt().coerceIn(0, 480)
-                                measuredHz = currentRate
-                                if (currentRate > peakHz) peakHz = currentRate
+                                    sampleEvents += change.historical.size + 1
+                                    val elapsedSec = ((change.uptimeMillis - startMs).coerceAtLeast(16L)) / 1000f
+                                    val currentRate = (sampleEvents / elapsedSec).roundToInt().coerceIn(0, 480)
+                                    measuredHz = currentRate
+                                    if (currentRate > peakHz) peakHz = currentRate
 
-                                touchDots.add(change.position)
-                                if (touchDots.size > 48) touchDots.removeAt(0)
+                                    touchDots.add(change.position)
+                                    if (touchDots.size > 48) touchDots.removeAt(0)
 
-                                if (!change.pressed) break
+                                    if (!change.pressed) break
+                                }
+                            } finally {
+                                isTouching = false
                             }
-                            isTouching = false
                         }
                     }
             ) {

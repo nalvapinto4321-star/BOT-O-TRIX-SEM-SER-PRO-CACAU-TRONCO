@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -202,6 +201,20 @@ fun CalibratorScreen(
 
                         // Recorded drag telemetry chips
                         if (uiState.dragSamples.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                NeonStatusBadge(
+                                    text = "${uiState.capaHits} CAPA(S)",
+                                    accent = VoltLime,
+                                )
+                                NeonStatusBadge(
+                                    text = "MÉDIA ${uiState.averageHitScore}%",
+                                    accent = CyberCyan,
+                                )
+                            }
                             LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth(),
@@ -246,12 +259,21 @@ fun CalibratorScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
-                                TextButton(
-                                    onClick = onDismissError,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                ) {
-                                    Text("Dispensar", color = CyberCyan)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(
+                                        onClick = onGenerateClick,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) {
+                                        Text("Tentar novamente", color = VoltLime)
+                                    }
+                                    TextButton(
+                                        onClick = onDismissError,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) {
+                                        Text("Dispensar", color = CyberCyan)
+                                    }
                                 }
                             }
                         }

@@ -209,14 +209,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "AI calibration failed", e)
+                Log.e(TAG, "AI calibration failed (${e::class.java.simpleName}): ${e.message}", e)
+                val raw = e.message.orEmpty()
+                val lower = raw.lowercase()
+                val userMessage = when {
+                    "app check" in lower || "403" in lower || "attestation" in lower || "recaptcha" in lower ->
+                        "Falha de verificação de segurança (App Check) nesta instalação. Detalhe: ${raw.take(180)}"
+                    "unknownhost" in lower || "unable to resolve host" in lower || "network" in lower || "connect" in lower ->
+                        "Sem conexão com a internet para consultar a IA. Verifique Wi-Fi ou dados móveis e tente novamente."
+                    "429" in lower || "quota" in lower || "resource_exhausted" in lower ->
+                        "Limite temporário da IA atingido. Aguarde alguns segundos e tente novamente."
+                    raw.isNotBlank() -> raw.take(220)
+                    else -> "Falha ao conectar à IA do Firebase. Verifique sua internet e tente novamente."
+                }
                 _uiState.update {
-                    it.copy(
-                        aiState = AiGenerationState.Error(
-                            e.localizedMessage?.takeIf { msg -> msg.isNotBlank() }
-                                ?: "Falha ao conectar à IA do Firebase. Verifique sua internet e tente novamente."
-                        )
-                    )
+                    it.copy(aiState = AiGenerationState.Error(userMessage))
                 }
             }
         }

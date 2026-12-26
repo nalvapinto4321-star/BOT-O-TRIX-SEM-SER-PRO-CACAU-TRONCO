@@ -294,10 +294,3 @@ fun StatMiniChip(
         )
     }
 }
-
-fun outcomeColor(isPerfect: Boolean, isCapa: Boolean, isOvershoot: Boolean): Color = when {
-    isPerfect -> VoltLime
-    isCapa -> CyberCyan
-    isOvershoot -> PlasmaCrimson
-    else -> Color(0xFFFFB800)
-}

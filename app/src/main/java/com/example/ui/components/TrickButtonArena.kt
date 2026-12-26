@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,6 +98,8 @@ fun TrickButtonArena(
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val currentSampleCount by rememberUpdatedState(sampleCount)
+    val currentOnSampleRecorded by rememberUpdatedState(onSampleRecorded)
 
     val activeTrail = remember { mutableStateListOf<TouchPoint>() }
     val lastTrail = remember { mutableStateListOf<Offset>() }
@@ -181,104 +184,112 @@ fun TrickButtonArena(
                     var peakSpeedDp = 0f
                     var lastOffset = startOffset
                     var lastTime = startTime
+                    var completed = false
 
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
-                        if (change == null) break
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                            if (change == null) break
 
-                        val now = change.uptimeMillis
-                        val pos = change.position
-                        change.consume()
+                            val now = change.uptimeMillis
+                            val pos = change.position
+                            change.consume()
 
-                        if (pos != lastOffset) {
-                            val dtSec = ((now - lastTime).coerceAtLeast(1L)) / 1000f
-                            val stepDistDp = hypot(pos.x - lastOffset.x, pos.y - lastOffset.y) / density.density
-                            val instantSpeed = stepDistDp / dtSec
-                            if (instantSpeed < 12000f) {
-                                peakSpeedDp = maxOf(peakSpeedDp, instantSpeed)
-                                liveSpeedDpSec = instantSpeed
+                            if (pos != lastOffset) {
+                                val dtMs = now - lastTime
+                                val stepDistDp = hypot(pos.x - lastOffset.x, pos.y - lastOffset.y) / density.density
+                                if (dtMs >= 4L) {
+                                    val instantSpeed = stepDistDp / (dtMs / 1000f)
+                                    if (instantSpeed < 8000f) {
+                                        peakSpeedDp = maxOf(peakSpeedDp, instantSpeed)
+                                        liveSpeedDpSec = instantSpeed
+                                    }
+                                    lastTime = now
+                                    lastOffset = pos
+                                }
+                                activeTrail.add(TouchPoint(pos, now))
+                                currentPos = pos
+
+                                val dyDp = (startOffset.y - pos.y) / density.density
+                                val dxDp = (pos.x - startOffset.x) / density.density
+                                liveDistanceDp = dyDp.coerceAtLeast(0f)
+                                liveAngleDeg = Math.toDegrees(atan2(dxDp.toDouble(), dyDp.coerceAtLeast(1f).toDouble())).toFloat()
                             }
-                            activeTrail.add(TouchPoint(pos, now))
-                            currentPos = pos
 
-                            val dyDp = (startOffset.y - pos.y) / density.density
-                            val dxDp = (pos.x - startOffset.x) / density.density
-                            liveDistanceDp = dyDp.coerceAtLeast(0f)
-                            liveAngleDeg = Math.toDegrees(atan2(dxDp.toDouble(), dyDp.coerceAtLeast(1f).toDouble())).toFloat()
-
-                            lastOffset = pos
-                            lastTime = now
+                            if (!change.pressed) {
+                                completed = true
+                                break
+                            }
                         }
 
-                        if (!change.pressed) {
-                            break
+                        if (completed) {
+                            val points = activeTrail.toList()
+                            val endPoint = points.lastOrNull()?.pos ?: startOffset
+                            val endTime = points.lastOrNull()?.timeMs ?: startTime
+                            val durationMs = (endTime - startTime).coerceAtLeast(16L)
+                            val dyPx = (startOffset.y - endPoint.y)
+                            val dxPx = (endPoint.x - startOffset.x)
+                            val dyDp = dyPx / density.density
+                            val dxDp = dxPx / density.density
+
+                            // Require a meaningful upward pull (> 22dp) to count as a Free Fire headshot drag
+                            if (dyDp >= 22f) {
+                                val avgSpeedDp = dyDp / (durationMs / 1000f)
+                                val curveAngle = Math.toDegrees(
+                                    atan2(dxDp.toDouble(), dyDp.coerceAtLeast(1f).toDouble())
+                                ).toFloat()
+
+                                val smoothness = calculateSmoothness(points)
+                                val outcome = evaluateDragOutcome(
+                                    distanceDp = dyDp,
+                                    peakSpeedDp = peakSpeedDp.coerceAtLeast(avgSpeedDp),
+                                    angleDeg = abs(curveAngle),
+                                    fireButtonSize = fireButtonSize,
+                                )
+                                val hitScore = calculateHitScore(outcome, smoothness, abs(curveAngle))
+
+                                lastTrail.clear()
+                                lastTrail.addAll(points.map { it.pos })
+
+                                val sample = DragSample(
+                                    id = currentSampleCount + 1,
+                                    distanceDp = dyDp,
+                                    distancePx = dyPx,
+                                    durationMs = durationMs,
+                                    peakSpeedDpPerSec = peakSpeedDp.coerceAtLeast(avgSpeedDp),
+                                    avgSpeedDpPerSec = avgSpeedDp,
+                                    curveAngleDeg = curveAngle,
+                                    smoothnessPercent = smoothness,
+                                    outcome = outcome,
+                                    hitScore = hitScore,
+                                    trail = points.map { it.pos },
+                                )
+
+                                lastEffect = HitEffect(
+                                    outcome = outcome,
+                                    hitScore = hitScore,
+                                    speedDpSec = sample.peakSpeedDpPerSec.roundToInt(),
+                                    angleDeg = curveAngle.roundToInt(),
+                                    distanceDp = dyDp.roundToInt(),
+                                )
+
+                                if (outcome == DragOutcome.CAPA_PERFEITO || outcome == DragOutcome.CAPA) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+
+                                scope.launch {
+                                    burstAnim.snapTo(0f)
+                                    burstAnim.animateTo(1f, animationSpec = tween(720))
+                                }
+
+                                currentOnSampleRecorded(sample)
+                            }
                         }
+                    } finally {
+                        isDragging = false
+                        activeTrail.clear()
                     }
-
-                    isDragging = false
-                    val points = activeTrail.toList()
-                    val endPoint = points.lastOrNull()?.pos ?: startOffset
-                    val endTime = points.lastOrNull()?.timeMs ?: startTime
-                    val durationMs = (endTime - startTime).coerceAtLeast(16L)
-                    val dyPx = (startOffset.y - endPoint.y)
-                    val dxPx = (endPoint.x - startOffset.x)
-                    val dyDp = dyPx / density.density
-                    val dxDp = dxPx / density.density
-
-                    // Require a meaningful upward pull (> 22dp) to count as a Free Fire headshot drag
-                    if (dyDp >= 22f) {
-                        val avgSpeedDp = dyDp / (durationMs / 1000f)
-                        val curveAngle = Math.toDegrees(
-                            atan2(dxDp.toDouble(), dyDp.coerceAtLeast(1f).toDouble())
-                        ).toFloat()
-
-                        val smoothness = calculateSmoothness(points)
-                        val outcome = evaluateDragOutcome(
-                            distanceDp = dyDp,
-                            peakSpeedDp = peakSpeedDp.coerceAtLeast(avgSpeedDp),
-                            angleDeg = abs(curveAngle),
-                            fireButtonSize = fireButtonSize,
-                        )
-                        val hitScore = calculateHitScore(outcome, smoothness, abs(curveAngle))
-
-                        lastTrail.clear()
-                        lastTrail.addAll(points.map { it.pos })
-
-                        val sample = DragSample(
-                            id = sampleCount + 1,
-                            distanceDp = dyDp,
-                            distancePx = dyPx,
-                            durationMs = durationMs,
-                            peakSpeedDpPerSec = peakSpeedDp.coerceAtLeast(avgSpeedDp),
-                            avgSpeedDpPerSec = avgSpeedDp,
-                            curveAngleDeg = curveAngle,
-                            smoothnessPercent = smoothness,
-                            outcome = outcome,
-                            hitScore = hitScore,
-                            trail = points.map { it.pos },
-                        )
-
-                        lastEffect = HitEffect(
-                            outcome = outcome,
-                            hitScore = hitScore,
-                            speedDpSec = sample.peakSpeedDpPerSec.roundToInt(),
-                            angleDeg = curveAngle.roundToInt(),
-                            distanceDp = dyDp.roundToInt(),
-                        )
-
-                        if (outcome == DragOutcome.CAPA_PERFEITO || outcome == DragOutcome.CAPA) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }
-
-                        scope.launch {
-                            burstAnim.snapTo(0f)
-                            burstAnim.animateTo(1f, animationSpec = tween(720))
-                        }
-
-                        onSampleRecorded(sample)
-                    }
-                    activeTrail.clear()
                 }
             }
     ) {
