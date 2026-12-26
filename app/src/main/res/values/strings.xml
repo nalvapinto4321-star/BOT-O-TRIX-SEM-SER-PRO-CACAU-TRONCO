@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">TrickSensi AI</string>
+    <string name="nav_calibrator">Trick IA</string>
+    <string name="nav_result">Sensi</string>
+    <string name="nav_saved">Salvos</string>
+    <string name="nav_lab">Lab Tela</string>
+    <string name="hero_badge_update">FREE FIRE 2026</string>
+    <string name="hero_badge_ai">IA ATIVA</string>
+    <string name="hero_subtitle">Calibre sua puxada de capa com telemetria real de toque</string>
+    <string name="cd_hero_banner">Visual futurista com mira holográfica cibernética</string>
+    <string name="cd_close_fullscreen">Fechar modo tela cheia</string>
+    <string name="cd_delete_profile">Excluir perfil salvo</string>
+    <string name="cd_copy_profile">Copiar sensibilidade</string>
+    <string name="cd_open_fullscreen">Expandir arena de puxada em tela cheia</string>
+</resources>

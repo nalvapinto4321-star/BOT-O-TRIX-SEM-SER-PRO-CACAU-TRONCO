@@ -1,0 +1,6 @@
+{
+  "name": "TrickSensi AI",
+  "description": "Gerador futurista de sensibilidade Free Fire 2026 com IA, botão trick e calibração real de puxada de capa para Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
